@@ -9,6 +9,8 @@ Upload invoice PDFs and get structured data back, fully offline: no API key, no 
 
 You can export the results as CSV for an ERP import.
 
+**Live demo:** https://singgihsaputro.github.io/InvoiceExtractor/ — runs entirely in your browser (the PDF is never uploaded). Click "Try the 3 sample invoices" or drop your own PDF. Scanned pages take a few seconds each, and the first OCR run downloads the ~3 MB English model.
+
 Built with React + Vite (frontend) and Node.js + Express (backend). A single command runs both.
 
 ---
@@ -94,6 +96,19 @@ Sample invoices are in `invoice sample/`, and a resume and a quotation for the r
 | `npm test` | Runs the extraction, validation and CSV tests (`node:test`), including the three samples |
 | `npm run build` | Builds the optimised frontend into `dist/` |
 | `npm start` | Serves the built `dist/` plus the API. Run `npm run build` first. |
+| `npm run build:pages` | Builds the static browser-only demo into `dist/` for GitHub Pages (base path `/InvoiceExtractor/`) |
+
+### Deploying the live demo
+
+GitHub Pages can't run `server.js`, so the Pages build runs the same pipeline in the browser: pdf.js in a web worker and Tesseract in WebAssembly, with every asset served from the site itself. To update it:
+
+```bash
+npm run build:pages
+cd dist && touch .nojekyll && git init -b gh-pages && git add -A && git commit -m "Deploy demo"
+git push -f https://github.com/singgihsaputro/InvoiceExtractor.git gh-pages
+```
+
+Pages is set to publish the `gh-pages` branch root.
 
 ---
 
@@ -164,7 +179,11 @@ Rules don't understand documents the way a language model does, so expect gaps o
 
 ```
 server.js           Express API (POST /api/extract) and Vite dev server / static files
-pdftext.js          PDF -> positioned text lines (pdf.js text layer, Tesseract OCR for scans)
+pipeline.js         Read -> extract -> validate, shared by the server and the browser demo
+pdfcore.js          PDF -> positioned text lines (pdf.js text layer, Tesseract OCR for scans)
+pdftext.js          Node setup for pdfcore.js (legacy pdf.js, @napi-rs/canvas, bundled model)
+src/pdftext.browser.js, src/extract.browser.js   Browser setup for the static demo
+scripts/copy-assets.mjs   Copies OCR/pdf.js assets and samples into public/ for the demo build
 extract.js          Rule-based invoice detection and field extraction
 validate.js         Arithmetic and date checks on extracted data
 src/App.jsx         The whole UI: upload, field picker, status cards, results table, export

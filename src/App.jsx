@@ -40,6 +40,36 @@ function readBase64(file) {
   })
 }
 
+// The GitHub Pages build has no server: it runs the same pipeline inside the browser tab.
+const STATIC_DEMO = Boolean(import.meta.env.VITE_STATIC)
+const SAMPLES = ['invoice_sample_1.pdf', 'invoice_sample_2.pdf', 'invoice_sample_3.pdf']
+
+async function extractOnServer(item) {
+  const res = await fetch('/api/extract', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pdf: await readBase64(item.file), ...item.config }),
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status}).`)
+  return body
+}
+
+async function extractLocally(item) {
+  const { extractInBrowser } = await import('./extract.browser.js')
+  return extractInBrowser(item.file, item.config)
+}
+
+async function loadSamples() {
+  return Promise.all(
+    SAMPLES.map(async (name) => {
+      const res = await fetch(`${import.meta.env.BASE_URL}samples/${name}`)
+      if (!res.ok) throw new Error(`Could not load ${name}.`)
+      return new File([await res.blob()], name, { type: 'application/pdf' })
+    }),
+  )
+}
+
 function download(filename, type, content) {
   const url = URL.createObjectURL(new Blob([content], { type }))
   Object.assign(document.createElement('a'), { href: url, download: filename }).click()
@@ -62,13 +92,7 @@ export default function App() {
 
   async function extract(item) {
     try {
-      const res = await fetch('/api/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pdf: await readBase64(item.file), ...item.config }),
-      })
-      const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.error || `Request failed (${res.status}).`)
+      const body = STATIC_DEMO ? await extractLocally(item) : await extractOnServer(item)
       if (!body.is_invoice) {
         update(item.id, { status: 'rejected', meta: body.meta, message: `${body.reason} Please upload a different file.` })
       } else {
@@ -163,6 +187,14 @@ export default function App() {
               </span>
               <small>PDF only · Max file size 10MB</small>
             </label>
+            {STATIC_DEMO && (
+              <div className="demo-note">
+                <button type="button" className="sample-button" onClick={() => loadSamples().then(addFiles, (err) => alert(err.message))}>
+                  Try the 3 sample invoices
+                </button>
+                <p>Live demo: your PDF is read inside this browser tab and never uploaded. Scanned pages run OCR, which takes a few seconds per page.</p>
+              </div>
+            )}
           </div>
 
           {items.length > 0 && (

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node server.js",
     "build": "vite build",
+    "build:pages": "node scripts/copy-assets.mjs && vite build --mode pages",
     "start": "node server.js --production",
     "test": "node --test"
   },
